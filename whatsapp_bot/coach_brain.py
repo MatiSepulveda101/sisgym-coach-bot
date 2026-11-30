@@ -306,7 +306,9 @@ def process_message(chat_id: str, user_text: str, media_path: str | None = None,
             "3. Volvé a mandarme tu mensaje (no hace falta re-escanear el QR)."
         )
 
-    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    model = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash").strip() or "gemini-3.8-flash"
+    if model in ("gemini-2.5-flash", "gemini-1.5-flash", "gemini-2.0-flash"):
+        model = "gemini-3.8-flash"
     system_text = _build_system_instruction()
     history = _load_chat_history(chat_id)
 
