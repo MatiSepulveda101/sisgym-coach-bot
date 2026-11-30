@@ -1,0 +1,12 @@
+whatsapp_bot/node_modules/
+whatsapp_bot/auth_info/
+whatsapp_bot/memory/
+whatsapp_bot/.env
+videos/*.mp4
+videos/*.mov
+videos/*.ogg
+videos/*.jpg
+videos/analisis/
+__pycache__/
+*.py[cod]
+.env

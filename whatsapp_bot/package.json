@@ -1,0 +1,15 @@
+{
+  "name": "sisgym-hypertrophy-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "Puente gratuito de WhatsApp por QR para el Agente Consultor de Hipertrofia y Fisicoculturismo",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}
