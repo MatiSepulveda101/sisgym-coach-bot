@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -277,22 +278,79 @@ def _save_chat_history(chat_id: str, history: list[dict]):
     hfile.write_text(json.dumps(clean_history, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def _list_available_gemini_models(api_key: str) -> list[str]:
+    """Obtiene dinámicamente los modelos Gemini disponibles para la API key que soportan generateContent."""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+    try:
+        with urllib.request.urlopen(url, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        models = []
+        for m in data.get("models", []):
+            name = (m.get("name") or "").replace("models/", "")
+            methods = m.get("supportedGenerationMethods") or []
+            if "generateContent" in methods and name.startswith("gemini-") and "tts" not in name and "image" not in name:
+                models.append(name)
+        return models
+    except Exception:
+        return []
+
+
 def _call_gemini_api(api_key: str, model: str, system_text: str, contents: list[dict]) -> dict:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-    payload = {
-        "systemInstruction": {"parts": [{"text": system_text}]},
-        "contents": contents,
-        "tools": TOOLS_DECLARATION,
-        "generationConfig": {"temperature": 0.25},
-    }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=90) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+    payload_bytes = json.dumps(
+        {
+            "systemInstruction": {"parts": [{"text": system_text}]},
+            "contents": contents,
+            "tools": TOOLS_DECLARATION,
+            "generationConfig": {"temperature": 0.25},
+        }
+    ).encode("utf-8")
+
+    # Lista de candidatos en cascada para tolerar picos de demanda (HTTP 503 / 429)
+    candidates = [
+        model,
+        "gemini-3.8-flash",
+        "gemini-3.8-flash-lite",
+        "gemini-3.8-pro",
+        "gemini-3.0-flash",
+    ]
+    seen = []
+    for c in candidates:
+        if c and c not in seen:
+            seen.append(c)
+
+    dynamic_loaded = False
+    last_error = None
+    idx = 0
+    while idx < len(seen):
+        curr_model = seen[idx]
+        idx += 1
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{curr_model}:generateContent?key={api_key}"
+        for attempt in range(2):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=payload_bytes,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=90) as resp:
+                    return json.loads(resp.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                err_body = e.read().decode("utf-8", errors="replace")
+                last_error = (e.code, curr_model, err_body)
+                if e.code in (503, 429) and attempt == 0:
+                    time.sleep(2.5)
+                    continue
+                if e.code in (404, 503, 429) and not dynamic_loaded:
+                    dynamic_loaded = True
+                    for dm in _list_available_gemini_models(api_key):
+                        if dm not in seen:
+                            seen.append(dm)
+                break
+    if last_error:
+        code, m_name, body = last_error
+        raise RuntimeError(f"Gemini API (HTTP {code} en {m_name}): {body[:300]}")
+    raise RuntimeError("No se pudo conectar con ningún modelo de Gemini.")
 
 
 def process_message(chat_id: str, user_text: str, media_path: str | None = None, media_type: str = "") -> str:
