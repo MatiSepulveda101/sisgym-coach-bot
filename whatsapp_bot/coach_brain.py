@@ -305,13 +305,12 @@ def _call_gemini_api(api_key: str, model: str, system_text: str, contents: list[
         }
     ).encode("utf-8")
 
-    # Lista de candidatos en cascada para tolerar picos de demanda (HTTP 503 / 429)
+    # Lista de candidatos en cascada (priorizando Pro / Flash con reintento ante picos 503 de Google)
     candidates = [
         model,
+        "gemini-3.8-pro",
         "gemini-3.8-flash",
         "gemini-3.8-flash-lite",
-        "gemini-3.8-pro",
-        "gemini-3.0-flash",
     ]
     seen = []
     for c in candidates:
